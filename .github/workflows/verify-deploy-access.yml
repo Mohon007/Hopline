@@ -1,0 +1,36 @@
+# Manual, read-only check of the deploy secrets. Changes nothing on the server: it only parses the key
+# and logs in to run "true". Run it from Actions -> Verify deploy access -> Run workflow.
+name: Verify deploy access
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check deploy key format
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          umask 077; printf '%s\n' "$KEY" | tr -d '\r' > "$RUNNER_TEMP/k"
+          echo "VPS_SSH_KEY: $(wc -l < "$RUNNER_TEMP/k") lines, $(wc -c < "$RUNNER_TEMP/k") bytes"
+          if ssh-keygen -y -P '' -f "$RUNNER_TEMP/k" >/dev/null 2>&1; then
+            echo "key parses: ok"
+            echo "public key fingerprint: $(ssh-keygen -y -P '' -f "$RUNNER_TEMP/k" | ssh-keygen -lf - | awk '{print $2}')"
+          else
+            rm -f "$RUNNER_TEMP/k"; echo "::error::VPS_SSH_KEY is not a valid passphrase-less private key"; exit 1
+          fi
+      - name: Test SSH login (runs only 'true' on the server)
+        env:
+          HOST: ${{ secrets.VPS_HOST }}
+          USER_NAME: ${{ secrets.VPS_USER }}
+        run: |
+          ssh -i "$RUNNER_TEMP/k" -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+            "$USER_NAME@$HOST" true && echo "ssh login as VPS_USER: ok"
+      - name: Remove key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP/k"

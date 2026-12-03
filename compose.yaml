@@ -1,0 +1,70 @@
+# Hopline - separate Compose project. Services are prefixed "hopline-" on purpose:
+# Compose registers each service name as a DNS alias on every network it joins, and the
+# TrackingSystem stack already uses "api" and "sql" on its network.
+name: hopline
+
+x-app: &app
+  image: ${APP_IMAGE:-hopline:local}
+  env_file: .env
+  restart: unless-stopped
+  depends_on:
+    hopline-redis:
+      condition: service_healthy
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "5" }
+
+services:
+  hopline-api:
+    <<: *app
+    build: .
+    command: ["node", "dist/api/main.js"]
+    ports:
+      # Loopback only by default. A reverse proxy container reaches the API over a Docker network instead.
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-8080}:8080"
+    networks:
+      internal: {}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    stop_grace_period: 20s
+
+  hopline-worker:
+    <<: *app
+    command: ["node", "dist/worker/main.js"]
+    networks:
+      internal: {}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8081/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 90s
+    # Time to finish in-flight sends, close WhatsApp sockets and flush credentials.
+    stop_grace_period: 45s
+
+  hopline-redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    restart: unless-stopped
+    volumes:
+      - redisdata:/data
+    networks:
+      internal: {}
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  internal: {}
+
+volumes:
+  redisdata: {}

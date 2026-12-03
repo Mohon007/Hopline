@@ -1,0 +1,30 @@
+body {
+  background: var(--mantine-color-gray-0);
+}
+
+.auth-bg {
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 500px at 10% -10%, rgba(11, 110, 117, 0.18), transparent 60%),
+    radial-gradient(900px 400px at 110% 110%, rgba(255, 209, 102, 0.25), transparent 60%),
+    var(--mantine-color-gray-0);
+}
+
+.qr-frame {
+  padding: 12px;
+  background: white;
+  border-radius: 16px;
+  border: 1px solid var(--mantine-color-gray-3);
+  box-shadow: 0 8px 24px rgba(11, 110, 117, 0.12);
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.truncate {
+  max-width: 360px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

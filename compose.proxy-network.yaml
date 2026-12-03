@@ -1,0 +1,13 @@
+# Use when your reverse proxy runs as a container on a network that is NOT the SQL network.
+# Attaches ONLY the API to the proxy's external network. (If the proxy and SQL Server share one
+# network, compose.sql-network.yaml alone is enough; do not add this file too.)
+services:
+  hopline-api:
+    networks:
+      proxynet:
+        aliases: ["${PROXY_UPSTREAM_ALIAS:-hopline-api}"]
+
+networks:
+  proxynet:
+    external: true
+    name: ${PROXY_DOCKER_NETWORK:?Set PROXY_DOCKER_NETWORK in .env}

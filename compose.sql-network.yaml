@@ -1,0 +1,17 @@
+# Use when SQL Server runs as a container on another Compose project's network.
+# Attaches the API and the worker (both need SQL) to that network; set DB_HOST to the SQL service name.
+# The API also gets a unique alias there, so a reverse proxy on the SAME network can reach it.
+# Redis stays on the private "internal" network.
+services:
+  hopline-api:
+    networks:
+      sqlnet:
+        aliases: ["${PROXY_UPSTREAM_ALIAS:-hopline-api}"]
+  hopline-worker:
+    networks:
+      sqlnet: {}
+
+networks:
+  sqlnet:
+    external: true
+    name: ${SQL_DOCKER_NETWORK:?Set SQL_DOCKER_NETWORK in .env}

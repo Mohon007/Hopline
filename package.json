@@ -1,0 +1,22 @@
+{
+  "name": "hopline",
+  "private": true,
+  "description": "Hopline - multi-tenant WhatsApp messaging gateway (MVP)",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "build": "npm run build -w web && npm run build -w server",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web",
+    "test": "npm test -w server",
+    "dev:api": "npm run dev:api -w server",
+    "dev:worker": "npm run dev:worker -w server",
+    "dev:web": "npm run dev -w web",
+    "migrate": "npm run migrate -w server --"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

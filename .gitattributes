@@ -1,0 +1,5 @@
+# Keep LF everywhere: these files run on Linux (Docker, CI, the VPS).
+* text=auto eol=lf
+*.svg text eol=lf
+*.png binary
+*.ico binary

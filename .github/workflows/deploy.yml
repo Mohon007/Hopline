@@ -79,6 +79,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Fails early with a clear message if VPS_SSH_KEY is not a usable private key. Prints no key material.
+      - name: Check deploy key format
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          umask 077; printf '%s\n' "$KEY" | tr -d '\r' > "$RUNNER_TEMP/k"
+          echo "VPS_SSH_KEY: $(wc -l < "$RUNNER_TEMP/k") lines, $(wc -c < "$RUNNER_TEMP/k") bytes"
+          if head -1 "$RUNNER_TEMP/k" | grep -q -- '-----BEGIN .*PRIVATE KEY-----'; then echo "header: ok"; else echo "::error::VPS_SSH_KEY does not start with '-----BEGIN ... PRIVATE KEY-----'"; fi
+          if ssh-keygen -y -P '' -f "$RUNNER_TEMP/k" >/dev/null 2>&1; then echo "key parses: ok"; rm -f "$RUNNER_TEMP/k"
+          else rm -f "$RUNNER_TEMP/k"; echo "::error::VPS_SSH_KEY is not a valid passphrase-less private key. Paste the whole key file, BEGIN to END lines."; exit 1; fi
       - name: Copy compose files
         uses: appleboy/scp-action@v0.1.7
         with:

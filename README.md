@@ -181,6 +181,34 @@ cd /opt/trackingsystem && docker compose exec sql bash -c \
   '/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -Q "BACKUP DATABASE HoplineDb TO DISK=N'"'"'/var/opt/mssql/HoplineDb.bak'"'"' WITH INIT"'
 ```
 
+### CI/CD (GitHub Actions, same flow as TrackingSystem)
+
+`master` holds the code. Every push to **`production`** runs `.github/workflows/deploy.yml`:
+1. install, build, run the tests
+2. build the Docker image and push it to `ghcr.io/<owner>/<repo>:<commit>`
+3. over SSH: copy the compose files to `/opt/hopline`, pull the image, set `APP_IMAGE` in `.env`
+4. run `migrate.js check`. **If migrations are pending it restores the previous `APP_IMAGE` and stops.** It never
+   runs them: back up the database, run `migrate.js up` yourself, then re-run the workflow
+5. run `docker compose up -d` and wait until `hopline-api` is healthy (prints the rollback command if not)
+
+One-time setup:
+
+- **GitHub repo → Settings → Secrets and variables → Actions**: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`
+  (the same values the TrackingSystem repo uses work, e.g. user `deploy`).
+- **Server** (as root):
+  ```bash
+  mkdir -p /opt/hopline && chown deploy:deploy /opt/hopline
+  # as deploy: create /opt/hopline/.env from .env.example (steps 1-2 above). The compose files arrive with the first deploy.
+  ```
+- **First release**: push `production`. The run stops at step 4 because the schema is empty (expected). Then:
+  ```bash
+  cd /opt/hopline
+  IMG=ghcr.io/<owner>/<repo>:<commit>          # printed in the workflow log
+  sed -i "s#^APP_IMAGE=.*#APP_IMAGE=$IMG#" .env
+  docker compose run --rm --no-deps hopline-api node dist/db/migrate.js up
+  ```
+  Re-run the workflow (Actions → Deploy Hopline → Re-run). Later releases: `git push origin master:production`.
+
 ---
 
 ## Manual smoke test (needs a real phone)

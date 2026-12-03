@@ -26,7 +26,9 @@ export function testEnv(overrides: Record<string, string> = {}): NodeJS.ProcessE
     DB_PORT: process.env.TEST_DB_PORT ?? '1433',
     DB_NAME: process.env.TEST_DB_NAME ?? 'HoplineTest',
     DB_USER: process.env.TEST_DB_USER ?? 'sa',
-    DB_PASSWORD: process.env.TEST_DB_PASSWORD ?? '',
+    // Placeholder keeps config validation happy while the suites are being collected; tryConnect() still
+    // skips them when TEST_DB_PASSWORD is unset.
+    DB_PASSWORD: process.env.TEST_DB_PASSWORD ?? 'not-set',
     DB_TRUST_SERVER_CERT: 'true',
     COOKIE_SECURE: 'false',
     ...overrides,

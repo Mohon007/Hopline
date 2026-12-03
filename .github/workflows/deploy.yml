@@ -25,6 +25,22 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       image: ${{ steps.meta.outputs.image }}
+    # Throwaway SQL Server for the integration tests (exists only during this job; never your real database).
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Ci-Only-Passw0rd!
+        ports:
+          - 1433:1433
+    env:
+      TEST_DB_DRIVER: tedious
+      TEST_DB_HOST: 127.0.0.1
+      TEST_DB_PORT: 1433
+      TEST_DB_NAME: HoplineTest
+      TEST_DB_USER: sa
+      TEST_DB_PASSWORD: Ci-Only-Passw0rd!
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,7 +49,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: npm test   # unit tests; SQL integration suites skip without TEST_DB_* settings
+      - name: Create test database
+        run: |
+          for i in $(seq 1 40); do
+            docker exec ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa \
+              -P "$TEST_DB_PASSWORD" -Q "IF DB_ID('HoplineTest') IS NULL CREATE DATABASE HoplineTest" && exit 0
+            sleep 3
+          done
+          echo "::error::SQL Server did not start"; exit 1
+      - run: npm test   # unit + SQL Server integration tests
       - id: meta
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
       - uses: docker/login-action@v3

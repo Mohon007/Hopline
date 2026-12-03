@@ -1,0 +1,48 @@
+# Runs the full test suite (unit + SQL Server integration) on every push to master and on pull requests.
+# Deploys nothing; deployment only happens from the "production" branch (deploy.yml).
+name: Test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # Throwaway SQL Server that exists only during this job.
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: Y
+          MSSQL_SA_PASSWORD: Ci-Only-Passw0rd!
+        ports:
+          - 1433:1433
+    env:
+      TEST_DB_DRIVER: tedious
+      TEST_DB_HOST: 127.0.0.1
+      TEST_DB_PORT: 1433
+      TEST_DB_NAME: HoplineTest
+      TEST_DB_USER: sa
+      TEST_DB_PASSWORD: Ci-Only-Passw0rd!
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Create test database
+        run: |
+          for i in $(seq 1 40); do
+            docker exec ${{ job.services.mssql.id }} /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa \
+              -P "$TEST_DB_PASSWORD" -Q "IF DB_ID('HoplineTest') IS NULL CREATE DATABASE HoplineTest" && exit 0
+            sleep 3
+          done
+          echo "::error::SQL Server did not start"; exit 1
+      - run: npm test

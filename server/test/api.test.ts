@@ -259,6 +259,23 @@ describe.skipIf(!pool)('API (SQL Server integration)', () => {
     }
   });
 
+  it('lets a signed-in user send a test message from their connected number', async () => {
+    const res = await dash(A, 'POST', `/api/wa-sessions/${A.sessionId}/test-message`, {
+      to: '+8801712345678',
+      text: 'Dashboard test hello',
+    });
+    expect(res.statusCode).toBe(202);
+    expect(res.json().status).toBe('queued');
+    expect(res.json().to).toBe('+8801712345678');
+
+    // Cross-tenant access must return 404
+    const cross = await dash(B, 'POST', `/api/wa-sessions/${A.sessionId}/test-message`, {
+      to: '+8801712345678',
+      text: 'should fail',
+    });
+    expect(cross.statusCode).toBe(404);
+  });
+
   it('enforces admin access, seeds admin user, and supports user management', async () => {
     // Non-admin is blocked from admin endpoints
     expect((await dash(A, 'GET', '/api/admin/overview')).statusCode).toBe(403);

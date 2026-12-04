@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ActionIcon,
   Alert,
+  Anchor,
   Button,
   Card,
   CopyButton,
@@ -12,6 +14,7 @@ import {
   SimpleGrid,
   Stack,
   Text,
+  Textarea,
   TextInput,
   ThemeIcon,
   Title,
@@ -19,10 +22,10 @@ import {
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { IconCheck, IconCopy, IconDeviceMobile, IconDots, IconPlugConnected, IconPlus, IconQrcode, IconTrash, IconUnlink } from '@tabler/icons-react';
+import { IconCheck, IconCopy, IconDeviceMobile, IconDots, IconPlugConnected, IconPlus, IconQrcode, IconSend, IconTrash, IconUnlink } from '@tabler/icons-react';
 import QRCode from 'qrcode';
-import { api, fmtDate, type WaSession } from '../api';
-import { SessionBadge } from '../components/StatusBadge';
+import { api, fmtDate, type Message, type WaSession } from '../api';
+import { MessageBadge, SessionBadge } from '../components/StatusBadge';
 
 const NEEDS_QR = new Set(['new', 'qr_timeout', 'logged_out', 'stopped', 'failed']);
 
@@ -31,6 +34,7 @@ export function NumbersPage() {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('My number');
   const [pairing, setPairing] = useState<string | null>(null);
+  const [testing, setTesting] = useState<WaSession | null>(null);
   const [confirm, setConfirm] = useState<{ kind: 'disconnect' | 'delete'; session: WaSession } | null>(null);
 
   const sessions = useQuery({
@@ -158,10 +162,16 @@ export function NumbersPage() {
               <Text size="xs" c="dimmed">
                 {s.connectedAt ? `Connected ${fmtDate(s.connectedAt)}` : `Added ${fmtDate(s.createdAt)}`}
               </Text>
-              {(NEEDS_QR.has(s.status) || s.status === 'qr') && (
-                <Button size="xs" variant="light" leftSection={<IconQrcode size={14} />} disabled={s.busy} onClick={() => setPairing(s.id)}>
-                  {s.status === 'logged_out' ? 'Scan QR again' : s.status === 'qr' ? 'Show QR' : 'Connect'}
+              {s.status === 'connected' ? (
+                <Button size="xs" variant="light" color="teal" leftSection={<IconSend size={14} />} disabled={s.busy} onClick={() => setTesting(s)}>
+                  Send test
                 </Button>
+              ) : (
+                (NEEDS_QR.has(s.status) || s.status === 'qr') && (
+                  <Button size="xs" variant="light" leftSection={<IconQrcode size={14} />} disabled={s.busy} onClick={() => setPairing(s.id)}>
+                    {s.status === 'logged_out' ? 'Scan QR again' : s.status === 'qr' ? 'Show QR' : 'Connect'}
+                  </Button>
+                )
               )}
             </Group>
           </Card>
@@ -193,6 +203,8 @@ export function NumbersPage() {
           }}
         />
       )}
+
+      {testing && <TestMessageModal session={testing} onClose={() => setTesting(null)} />}
 
       <Modal opened={!!confirm} onClose={() => setConfirm(null)} title={confirm?.kind === 'delete' ? 'Remove number?' : 'Disconnect number?'} centered>
         <Stack>
@@ -343,6 +355,113 @@ function PairingModal({ sessionId, onClose }: { sessionId: string; onClose: () =
           </Card>
         )}
       </Stack>
+    </Modal>
+  );
+}
+
+const TERMINAL_STATUSES = new Set(['delivered', 'read', 'failed', 'unknown']);
+
+function TestMessageModal({ session, onClose }: { session: WaSession; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [to, setTo] = useState('');
+  const [text, setText] = useState('Hello from Hopline! Test message.');
+  const [sentId, setSentId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const send = useMutation({
+    mutationFn: () =>
+      api<Message>(`/api/wa-sessions/${session.id}/test-message`, {
+        method: 'POST',
+        body: { to, text },
+      }),
+    onSuccess: (msg) => {
+      setError(null);
+      setSentId(msg.id);
+      qc.invalidateQueries({ queryKey: ['messages'] });
+    },
+    onError: (err) => setError((err as Error).message),
+  });
+
+  const live = useQuery({
+    queryKey: ['test-message', sentId],
+    queryFn: () => api<Message>(`/api/messages/${sentId}`),
+    enabled: !!sentId,
+    refetchInterval: (q) => (q.state.data && TERMINAL_STATUSES.has(q.state.data.status) ? false : 1500),
+  });
+
+  const m = live.data;
+
+  return (
+    <Modal opened onClose={onClose} title={`Send test message · ${session.name}`} centered size="md">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send.mutate();
+        }}
+      >
+        <Stack>
+          <Text size="xs" c="dimmed">
+            Sending from <span className="mono">{session.phoneNumber}</span>
+          </Text>
+          {error && (
+            <Alert color="red" variant="light">
+              {error}
+            </Alert>
+          )}
+          <TextInput
+            label="Recipient WhatsApp number"
+            description="International format with country code, e.g. +8801712345678"
+            placeholder="+8801712345678"
+            required
+            value={to}
+            onChange={(e) => setTo(e.currentTarget.value)}
+          />
+          <Textarea
+            label="Message"
+            required
+            minRows={3}
+            maxLength={4096}
+            value={text}
+            onChange={(e) => setText(e.currentTarget.value)}
+          />
+          {sentId && (
+            <Card withBorder radius="md" padding="sm">
+              <Stack gap={6}>
+                <Group justify="space-between">
+                  <Text size="xs" fw={600}>
+                    Live delivery status
+                  </Text>
+                  <Group gap={6}>
+                    {m ? <MessageBadge status={m.status} error={m.error} /> : <Loader size="xs" />}
+                    {m && !TERMINAL_STATUSES.has(m.status) && <Loader size="xs" />}
+                  </Group>
+                </Group>
+                {m?.error && (
+                  <Text size="xs" c="red">
+                    {m.error}
+                  </Text>
+                )}
+                <Group justify="space-between">
+                  <Text size="xs" c="dimmed" className="mono" truncate>
+                    ID: {sentId}
+                  </Text>
+                  <Anchor component={Link} to="/messages" size="xs" onClick={onClose}>
+                    Open Message logs →
+                  </Anchor>
+                </Group>
+              </Stack>
+            </Card>
+          )}
+          <Group justify="flex-end" mt="xs">
+            <Button variant="default" onClick={onClose}>
+              Close
+            </Button>
+            <Button type="submit" loading={send.isPending} leftSection={<IconSend size={16} />}>
+              {sentId ? 'Send again' : 'Send message'}
+            </Button>
+          </Group>
+        </Stack>
+      </form>
     </Modal>
   );
 }

@@ -139,7 +139,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.get('/api/public-config', async () => ({ appName: config.appName, signupEnabled: config.signupEnabled, publicUrl: config.publicUrl ?? null }));
 
-  await registerDashboardRoutes(app, { ...deps, requireUser, loginLimiter, checkWebhookUrl });
+  await registerDashboardRoutes(app, { ...deps, requireUser, loginLimiter, apiLimiter, checkWebhookUrl });
   await registerAdminRoutes(app, { ...deps, requireAdmin });
   await registerV1Routes(app, { ...deps, requireApiKey, apiLimiter });
 

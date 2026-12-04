@@ -16,7 +16,8 @@ import {
   softDeleteSession,
 } from '../../repos/waSessions.js';
 import { countActiveApiKeys, createApiKey, listApiKeys, revokeApiKey } from '../../repos/apiKeys.js';
-import { getMessageForTenant, listMessagesForTenant, OUT_STATUSES } from '../../repos/messages.js';
+import { createOutboundMessage, getMessageForTenant, listMessagesForTenant, markEnqueued, OUT_STATUSES } from '../../repos/messages.js';
+import { normalizePhone, PhoneError } from '../../phone.js';
 import {
   countWebhooks,
   createDeliveries,
@@ -35,8 +36,11 @@ import { PermanentWebhookError } from '../../webhooks/safeHttp.js';
 type Deps = AppDeps & {
   requireUser: (req: FastifyRequest) => Promise<void>;
   loginLimiter: RateLimiter;
+  apiLimiter: RateLimiter;
   checkWebhookUrl: (url: string) => Promise<void>;
 };
+
+const NOT_SENDABLE = new Set(['new', 'logged_out', 'failed', 'stopped', 'qr_timeout']);
 
 // A dummy hash so unknown emails take as long as wrong passwords.
 let dummyHash: Promise<string> | null = null;
@@ -156,6 +160,55 @@ export async function registerDashboardRoutes(app: FastifyInstance, d: Deps) {
     if (!(await softDeleteSession(pool, tenant(req), id))) throw notFound('Session');
     await nudge(id);
     return reply.status(204).send();
+  });
+
+  app.post('/api/wa-sessions/:id/test-message', authed, async (req, reply) => {
+    const { id } = parse(idParam, req.params);
+    const tenantId = tenant(req);
+
+    const rl = await d.apiLimiter.hit(`send:${tenantId}`);
+    reply.header('x-ratelimit-limit', String(rl.limit)).header('x-ratelimit-remaining', String(rl.remaining));
+    if (!rl.allowed) {
+      throw new HttpError(429, 'rate_limited', `Rate limit of ${rl.limit} requests per minute exceeded`, {
+        'retry-after': String(rl.resetSeconds),
+      });
+    }
+
+    const body = parse(
+      z.object({
+        to: z.string().min(1).max(32),
+        text: z.string().min(1, 'must not be empty').max(4096, 'must be at most 4096 characters'),
+      }),
+      req.body,
+    );
+
+    let phone;
+    try {
+      phone = normalizePhone(body.to);
+    } catch (err) {
+      if (err instanceof PhoneError) throw new HttpError(400, 'invalid_number', err.message);
+      throw err;
+    }
+
+    const s = await getSessionForTenant(pool, tenantId, id);
+    if (!s) throw notFound('Session');
+    if (s.desiredState !== 'running' || !s.phoneNumber || NOT_SENDABLE.has(s.status)) {
+      throw new HttpError(409, 'session_not_connected', 'This WhatsApp number is not connected. Scan the QR code first.');
+    }
+
+    const { message } = await createOutboundMessage(pool, {
+      tenantId,
+      sessionId: id,
+      to: phone.digits,
+      text: body.text,
+      apiKeyId: null,
+      idempotencyKey: null,
+    });
+    if (d.producer) {
+      const queued = await d.producer.enqueueSends([message.id]);
+      if (queued.length) await markEnqueued(pool, queued).catch(() => undefined);
+    }
+    return reply.status(202).send(messageDto(message));
   });
 
   // ---------------- API keys ----------------

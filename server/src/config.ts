@@ -22,6 +22,9 @@ const schema = z
     TRUST_PROXY: z.string().optional(),
     COOKIE_SECURE: z.enum(['true', 'false']).optional(),
     SIGNUP_ENABLED: bool(true),
+    SEED_ADMIN_EMAIL: z.string().trim().toLowerCase().email().max(320).optional(),
+    SEED_ADMIN_PASSWORD: z.string().min(8).max(200).optional(),
+    SEED_ADMIN_COMPANY: z.string().trim().min(1).max(200).optional(),
 
     DB_DRIVER: z.enum(['tedious', 'msnodesqlv8']).default('tedious'),
     DB_HOST: z.string().optional(),
@@ -68,6 +71,13 @@ const schema = z
         message: 'must be 32 random bytes encoded as base64 (openssl rand -base64 32)',
       });
     }
+    if (!!v.SEED_ADMIN_EMAIL !== !!v.SEED_ADMIN_PASSWORD) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [v.SEED_ADMIN_EMAIL ? 'SEED_ADMIN_PASSWORD' : 'SEED_ADMIN_EMAIL'],
+        message: 'SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD must be set together',
+      });
+    }
   });
 
 export type Config = ReturnType<typeof loadConfig>;
@@ -90,6 +100,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     trustProxy: parseTrustProxy(v.TRUST_PROXY),
     cookieSecure: v.COOKIE_SECURE ? v.COOKIE_SECURE === 'true' : v.NODE_ENV === 'production',
     signupEnabled: v.SIGNUP_ENABLED,
+    seedAdmin:
+      v.SEED_ADMIN_EMAIL && v.SEED_ADMIN_PASSWORD
+        ? { email: v.SEED_ADMIN_EMAIL, password: v.SEED_ADMIN_PASSWORD, company: v.SEED_ADMIN_COMPANY ?? `${v.APP_NAME} Admin` }
+        : null,
     db: {
       driver: v.DB_DRIVER,
       host: v.DB_HOST ?? '',

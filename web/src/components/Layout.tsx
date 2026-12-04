@@ -1,8 +1,18 @@
 import type { ReactNode } from 'react';
-import { NavLink as RouterLink, useLocation } from 'react-router-dom';
-import { AppShell, Burger, Group, Menu, NavLink, Text, UnstyledButton, Avatar } from '@mantine/core';
+import { Link, NavLink as RouterLink, useLocation } from 'react-router-dom';
+import { AppShell, Avatar, Badge, Burger, Divider, Group, Menu, NavLink, Text, UnstyledButton } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconBook2, IconChevronDown, IconDeviceMobileMessage, IconKey, IconLogout, IconMessages, IconWebhook } from '@tabler/icons-react';
+import {
+  IconBook2,
+  IconChevronDown,
+  IconDeviceMobileMessage,
+  IconHome,
+  IconKey,
+  IconLogout,
+  IconMessages,
+  IconShieldLock,
+  IconWebhook,
+} from '@tabler/icons-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, type Me } from '../api';
 import { Logo } from './Logo';
@@ -23,7 +33,7 @@ export function Layout({ me, children }: { me: Me; children: ReactNode }) {
   const logout = async () => {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
     qc.clear();
-    window.location.href = '/login';
+    window.location.href = '/';
   };
 
   return (
@@ -32,7 +42,9 @@ export function Layout({ me, children }: { me: Me; children: ReactNode }) {
         <Group h="100%" justify="space-between">
           <Group gap="sm">
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" />
-            <Logo />
+            <Link to="/" style={{ textDecoration: 'none', color: 'inherit' }}>
+              <Logo />
+            </Link>
           </Group>
           <Menu position="bottom-end" shadow="md" width={220}>
             <Menu.Target>
@@ -42,9 +54,16 @@ export function Layout({ me, children }: { me: Me; children: ReactNode }) {
                     {me.email.slice(0, 1).toUpperCase()}
                   </Avatar>
                   <div style={{ lineHeight: 1.1 }}>
-                    <Text size="sm" fw={600} visibleFrom="xs">
-                      {me.tenantName}
-                    </Text>
+                    <Group gap={6}>
+                      <Text size="sm" fw={600} visibleFrom="xs">
+                        {me.tenantName}
+                      </Text>
+                      {me.role === 'admin' && (
+                        <Badge size="xs" color="lagoon" variant="light" visibleFrom="xs">
+                          Admin
+                        </Badge>
+                      )}
+                    </Group>
                     <Text size="xs" c="dimmed" visibleFrom="xs">
                       {me.email}
                     </Text>
@@ -54,6 +73,10 @@ export function Layout({ me, children }: { me: Me; children: ReactNode }) {
               </UnstyledButton>
             </Menu.Target>
             <Menu.Dropdown>
+              <Menu.Item component={Link} to="/" leftSection={<IconHome size={16} />}>
+                Home page
+              </Menu.Item>
+              <Menu.Divider />
               <Menu.Item leftSection={<IconLogout size={16} />} onClick={logout}>
                 Sign out
               </Menu.Item>
@@ -75,6 +98,20 @@ export function Layout({ me, children }: { me: Me; children: ReactNode }) {
             mb={4}
           />
         ))}
+        {me.role === 'admin' && (
+          <>
+            <Divider my="sm" label="Administration" labelPosition="left" />
+            <NavLink
+              component={RouterLink}
+              to="/admin"
+              label="Admin console"
+              leftSection={<IconShieldLock size={18} stroke={1.7} />}
+              active={location.pathname.startsWith('/admin')}
+              onClick={close}
+              style={{ borderRadius: 8 }}
+            />
+          </>
+        )}
       </AppShell.Navbar>
       <AppShell.Main>{children}</AppShell.Main>
     </AppShell>

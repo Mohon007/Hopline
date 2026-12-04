@@ -43,7 +43,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           <form onSubmit={submit}>
             <Stack>
               <Stack gap={6} align="center">
-                <LogoMark size={44} />
+                <Link to="/" aria-label="Home">
+                  <LogoMark size={44} />
+                </Link>
                 <Title order={3}>{signup ? `Create your ${appName} account` : `Sign in to ${appName}`}</Title>
                 <Text size="sm" c="dimmed" ta="center">
                   Send WhatsApp messages from your own number through a simple API.
@@ -60,7 +62,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
                 label="Password"
                 required
                 autoComplete={signup ? 'new-password' : 'current-password'}
-                description={signup ? 'At least 10 characters' : undefined}
+                description={signup ? 'At least 8 characters' : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.currentTarget.value)}
               />
@@ -84,6 +86,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
                   </Text>
                 )
               )}
+              <Text size="xs" ta="center" c="dimmed">
+                <Anchor component={Link} to="/" size="xs">
+                  ← Back to home
+                </Anchor>
+              </Text>
             </Stack>
           </form>
         </Paper>

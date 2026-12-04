@@ -14,6 +14,7 @@ import { RateLimiter } from './rateLimit.js';
 import { getUserBySessionToken, type AuthUser } from '../repos/users.js';
 import { findActiveApiKey, touchApiKey } from '../repos/apiKeys.js';
 import { registerDashboardRoutes } from './routes/dashboard.js';
+import { registerAdminRoutes } from './routes/admin.js';
 import { registerV1Routes } from './routes/v1.js';
 import { resolveAllowed, validateWebhookUrl } from '../webhooks/safeHttp.js';
 
@@ -101,6 +102,11 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     req.user = user;
   };
 
+  const requireAdmin = async (req: FastifyRequest) => {
+    await requireUser(req);
+    if (req.user!.role !== 'admin') throw new HttpError(403, 'forbidden', 'Admin access required');
+  };
+
   const lastTouch = new Map<string, number>();
   const requireApiKey = async (req: FastifyRequest) => {
     const h = req.headers.authorization ?? '';
@@ -134,6 +140,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.get('/api/public-config', async () => ({ appName: config.appName, signupEnabled: config.signupEnabled, publicUrl: config.publicUrl ?? null }));
 
   await registerDashboardRoutes(app, { ...deps, requireUser, loginLimiter, checkWebhookUrl });
+  await registerAdminRoutes(app, { ...deps, requireAdmin });
   await registerV1Routes(app, { ...deps, requireApiKey, apiLimiter });
 
   // ---- dashboard SPA ----

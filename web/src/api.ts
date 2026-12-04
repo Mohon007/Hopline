@@ -82,7 +82,46 @@ export type Delivery = {
   createdAt: string;
 };
 
-export type Me = { id: string; email: string; tenantName: string };
+export type Me = { id: string; email: string; tenantId?: string; tenantName: string; role: 'user' | 'admin' };
 export type PublicConfig = { appName: string; signupEnabled: boolean; publicUrl: string | null };
+
+export type AdminOverview = {
+  tenants: number;
+  users: number;
+  admins: number;
+  sessionsTotal: number;
+  sessionsConnected: number;
+  messagesTotal: number;
+  messages24h: number;
+  activeApiKeys: number;
+  webhooks: number;
+};
+
+export type AdminUserRow = {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  email: string;
+  role: 'user' | 'admin';
+  disabledAt: string | null;
+  createdAt: string;
+  sessionCount: number;
+  connectedSessionCount: number;
+  apiKeyCount: number;
+  messageCount: number;
+};
+
+export type AdminSessionRow = {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  name: string;
+  status: SessionStatus;
+  phoneNumber: string | null;
+  displayName: string | null;
+  lastError: string | null;
+  connectedAt: string | null;
+  createdAt: string;
+};
 
 export const fmtDate = (v: string | null | undefined) => (v ? new Date(v).toLocaleString() : '—');

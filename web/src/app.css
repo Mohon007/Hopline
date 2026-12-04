@@ -2,11 +2,12 @@ body {
   background: var(--mantine-color-gray-0);
 }
 
-.auth-bg {
+.auth-bg,
+.home-bg {
   min-height: 100vh;
   background:
-    radial-gradient(1200px 500px at 10% -10%, rgba(11, 110, 117, 0.18), transparent 60%),
-    radial-gradient(900px 400px at 110% 110%, rgba(255, 209, 102, 0.25), transparent 60%),
+    radial-gradient(1200px 500px at 10% -10%, rgba(11, 110, 117, 0.16), transparent 60%),
+    radial-gradient(900px 400px at 110% 110%, rgba(255, 209, 102, 0.22), transparent 60%),
     var(--mantine-color-gray-0);
 }
 

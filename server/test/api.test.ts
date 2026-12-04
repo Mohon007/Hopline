@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { buildApp, CSRF_HEADER, SESSION_COOKIE } from '../src/api/app.js';
-import { Encryptor } from '../src/crypto.js';
+import { Encryptor, hashPassword } from '../src/crypto.js';
 import { createRedis, Producer } from '../src/queue.js';
+import { ensureAdminUser } from '../src/repos/users.js';
 import { patchSession } from '../src/repos/waSessions.js';
 import { resolveAllowed, validateWebhookUrl } from '../src/webhooks/safeHttp.js';
 import { captureLogger, resetDatabase, testConfig, tryConnect } from './helpers.js';
@@ -256,6 +257,85 @@ describe.skipIf(!pool)('API (SQL Server integration)', () => {
     } finally {
       await limited.close();
     }
+  });
+
+  it('enforces admin access, seeds admin user, and supports user management', async () => {
+    // Non-admin is blocked from admin endpoints
+    expect((await dash(A, 'GET', '/api/admin/overview')).statusCode).toBe(403);
+    expect((await dash(A, 'GET', '/api/admin/users')).statusCode).toBe(403);
+    expect((await dash(A, 'GET', '/api/auth/me')).json().role).toBe('user');
+
+    // Seed an admin user
+    const adminPassword = 'Admin-Test-Pass1!';
+    const action1 = await ensureAdminUser(pool!, {
+      email: 'admin@hopline.example',
+      passwordHash: await hashPassword(adminPassword),
+      company: 'Hopline Admin',
+    });
+    expect(action1).toBe('created');
+    const action2 = await ensureAdminUser(pool!, {
+      email: 'admin@hopline.example',
+      passwordHash: await hashPassword(adminPassword),
+      company: 'Hopline Admin',
+    });
+    expect(action2).toBe('unchanged');
+
+    const loginRes = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      headers: { [CSRF_HEADER]: '1' },
+      payload: { email: 'admin@hopline.example', password: adminPassword },
+    });
+    expect(loginRes.statusCode).toBe(200);
+    const adminCookie = `${SESSION_COOKIE}=${loginRes.cookies.find((x) => x.name === SESSION_COOKIE)!.value}`;
+    const admin = { cookie: adminCookie };
+
+    const meRes = await dash(admin, 'GET', '/api/auth/me');
+    expect(meRes.statusCode).toBe(200);
+    expect(meRes.json().role).toBe('admin');
+
+    const overview = (await dash(admin, 'GET', '/api/admin/overview')).json();
+    expect(overview.users).toBeGreaterThanOrEqual(3);
+    expect(overview.admins).toBe(1);
+    expect(overview.sessionsConnected).toBeGreaterThanOrEqual(2);
+
+    // Admin creates a new user, then disables them
+    const created = await dash(admin, 'POST', '/api/admin/users', {
+      email: 'managed@example.com',
+      password: 'ManagedUser1!',
+      company: 'Managed Co',
+      role: 'user',
+    });
+    expect(created.statusCode).toBe(201);
+    const createdId = created.json().userId as string;
+
+    // Cannot demote or disable self
+    expect((await dash(admin, 'PATCH', `/api/admin/users/${meRes.json().id}`, { role: 'user' })).statusCode).toBe(400);
+    expect((await dash(admin, 'PATCH', `/api/admin/users/${meRes.json().id}`, { disabled: true })).statusCode).toBe(400);
+
+    // Disable created user -> login returns 403
+    expect((await dash(admin, 'PATCH', `/api/admin/users/${createdId}`, { disabled: true })).statusCode).toBe(200);
+    const blockedLogin = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      headers: { [CSRF_HEADER]: '1' },
+      payload: { email: 'managed@example.com', password: 'ManagedUser1!' },
+    });
+    expect(blockedLogin.statusCode).toBe(403);
+
+    // Re-enable user -> login succeeds
+    expect((await dash(admin, 'PATCH', `/api/admin/users/${createdId}`, { disabled: false })).statusCode).toBe(200);
+    const okLogin = await app.inject({
+      method: 'POST',
+      url: '/api/auth/login',
+      headers: { [CSRF_HEADER]: '1' },
+      payload: { email: 'managed@example.com', password: 'ManagedUser1!' },
+    });
+    expect(okLogin.statusCode).toBe(200);
+
+    // Admin can list sessions across all tenants
+    const sessions = (await dash(admin, 'GET', '/api/admin/sessions')).json();
+    expect(sessions.data.length).toBeGreaterThanOrEqual(2);
   });
 
   it('never writes API keys, passwords or message bodies to the logs', () => {

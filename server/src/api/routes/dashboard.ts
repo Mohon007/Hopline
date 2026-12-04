@@ -63,7 +63,7 @@ export async function registerDashboardRoutes(app: FastifyInstance, d: Deps) {
   // ---------------- auth ----------------
   const credentials = z.object({
     email: z.string().trim().toLowerCase().email().max(320),
-    password: z.string().min(10, 'must be at least 10 characters').max(200),
+    password: z.string().min(8, 'must be at least 8 characters').max(200),
   });
 
   app.post('/api/auth/signup', async (req, reply) => {
@@ -94,6 +94,7 @@ export async function registerDashboardRoutes(app: FastifyInstance, d: Deps) {
     dummyHash ??= hashPassword('dummy-password-for-timing');
     const ok = user ? await verifyPassword(body.password, user.passwordHash) : (await verifyPassword(body.password, await dummyHash), false);
     if (!user || !ok) throw new HttpError(401, 'invalid_credentials', 'Email or password is incorrect');
+    if (user.disabledAt) throw new HttpError(403, 'account_disabled', 'This account has been disabled');
     await setSessionCookie(reply, user.id);
     return { ok: true };
   });
@@ -110,6 +111,7 @@ export async function registerDashboardRoutes(app: FastifyInstance, d: Deps) {
     email: req.user!.email,
     tenantId: req.user!.tenantId,
     tenantName: req.user!.tenantName,
+    role: req.user!.role,
   }));
 
   // ---------------- WhatsApp sessions ----------------

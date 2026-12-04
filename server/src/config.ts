@@ -54,6 +54,7 @@ const schema = z
     WEBHOOK_TIMEOUT_MS: int(10_000, 1000, 60_000),
     WEBHOOK_MAX_ATTEMPTS: int(8, 1, 20),
     SESSION_TTL_HOURS: int(24 * 7, 1, 24 * 90),
+    REMEMBER_SESSION_TTL_HOURS: int(24 * 30, 1, 24 * 365),
   })
   .superRefine((v, ctx) => {
     if (v.DB_DRIVER === 'tedious') {
@@ -129,6 +130,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     send: { minIntervalMs: v.SEND_MIN_INTERVAL_MS, concurrency: v.SEND_CONCURRENCY },
     webhook: { timeoutMs: v.WEBHOOK_TIMEOUT_MS, maxAttempts: v.WEBHOOK_MAX_ATTEMPTS },
     sessionTtlHours: v.SESSION_TTL_HOURS,
+    rememberSessionTtlHours: v.REMEMBER_SESSION_TTL_HOURS,
   };
 }
 

@@ -101,8 +101,13 @@ describe.skipIf(!pool)('API (SQL Server integration)', () => {
     expect(dup.statusCode).toBe(409);
     const bad = await app.inject({ method: 'POST', url: '/api/auth/login', headers: { [CSRF_HEADER]: '1' }, payload: { email: A.email, password: 'wrong-password' } });
     expect(bad.statusCode).toBe(401);
-    const good = await app.inject({ method: 'POST', url: '/api/auth/login', headers: { [CSRF_HEADER]: '1' }, payload: { email: A.email, password: A.password } });
+    const good = await app.inject({ method: 'POST', url: '/api/auth/login', headers: { [CSRF_HEADER]: '1' }, payload: { email: A.email, password: A.password, rememberMe: true } });
     expect(good.statusCode).toBe(200);
+    expect(good.cookies.find((x) => x.name === SESSION_COOKIE)?.maxAge).toBe(cfg.rememberSessionTtlHours * 3600);
+
+    const sessionOnly = await app.inject({ method: 'POST', url: '/api/auth/login', headers: { [CSRF_HEADER]: '1' }, payload: { email: A.email, password: A.password, rememberMe: false } });
+    expect(sessionOnly.statusCode).toBe(200);
+    expect(sessionOnly.cookies.find((x) => x.name === SESSION_COOKIE)?.maxAge).toBeUndefined();
   });
 
   it('accepts a message with 202 and a message id even while Redis is down', async () => {

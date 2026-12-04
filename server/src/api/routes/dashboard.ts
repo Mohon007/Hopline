@@ -52,15 +52,16 @@ export async function registerDashboardRoutes(app: FastifyInstance, d: Deps) {
 
   const nudge = (sessionId: string) => d.producer?.nudgeSession(sessionId).catch(() => false);
 
-  const setSessionCookie = async (reply: import('fastify').FastifyReply, userId: string) => {
+  const setSessionCookie = async (reply: import('fastify').FastifyReply, userId: string, rememberMe = true) => {
     const token = randomToken(32);
-    await createUserSession(pool, userId, token, config.sessionTtlHours);
+    const ttlHours = rememberMe ? config.rememberSessionTtlHours : config.sessionTtlHours;
+    await createUserSession(pool, userId, token, ttlHours);
     reply.setCookie(SESSION_COOKIE, token, {
       httpOnly: true,
       secure: config.cookieSecure,
       sameSite: 'lax',
       path: '/',
-      maxAge: config.sessionTtlHours * 3600,
+      ...(rememberMe ? { maxAge: ttlHours * 3600 } : {}),
     });
   };
 
@@ -93,13 +94,20 @@ export async function registerDashboardRoutes(app: FastifyInstance, d: Deps) {
   app.post('/api/auth/login', async (req, reply) => {
     const rl = await d.loginLimiter.hit(`login:${req.ip}`);
     if (!rl.allowed) throw new HttpError(429, 'rate_limited', 'Too many attempts, try again shortly', { 'retry-after': String(rl.resetSeconds) });
-    const body = parse(z.object({ email: z.string().trim().toLowerCase().max(320), password: z.string().max(200) }), req.body);
+    const body = parse(
+      z.object({
+        email: z.string().trim().toLowerCase().max(320),
+        password: z.string().max(200),
+        rememberMe: z.boolean().optional().default(true),
+      }),
+      req.body,
+    );
     const user = await findUserByEmail(pool, body.email);
     dummyHash ??= hashPassword('dummy-password-for-timing');
     const ok = user ? await verifyPassword(body.password, user.passwordHash) : (await verifyPassword(body.password, await dummyHash), false);
     if (!user || !ok) throw new HttpError(401, 'invalid_credentials', 'Email or password is incorrect');
     if (user.disabledAt) throw new HttpError(403, 'account_disabled', 'This account has been disabled');
-    await setSessionCookie(reply, user.id);
+    await setSessionCookie(reply, user.id, body.rememberMe);
     return { ok: true };
   });
 

@@ -1,22 +1,33 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Alert, Anchor, Button, Center, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Alert, Anchor, Button, Center, Checkbox, Paper, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { LogoMark } from '../components/Logo';
 import { usePublicConfig } from '../App';
 
+const REMEMBERED_EMAIL_KEY = 'hopline.rememberedEmail';
+
+function readRememberedEmail() {
+  try {
+    return localStorage.getItem(REMEMBERED_EMAIL_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
 export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const cfg = usePublicConfig();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('');
+  const signup = mode === 'signup';
+  const [email, setEmail] = useState(() => (signup ? '' : readRememberedEmail()));
   const [password, setPassword] = useState('');
   const [company, setCompany] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const appName = cfg.data?.appName ?? 'Hopline';
-  const signup = mode === 'signup';
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -25,8 +36,14 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     try {
       await api(signup ? '/api/auth/signup' : '/api/auth/login', {
         method: 'POST',
-        body: signup ? { email, password, company: company || undefined } : { email, password },
+        body: signup ? { email, password, company: company || undefined } : { email, password, rememberMe },
       });
+      try {
+        if (!signup && rememberMe) localStorage.setItem(REMEMBERED_EMAIL_KEY, email.trim());
+        else if (!signup) localStorage.removeItem(REMEMBERED_EMAIL_KEY);
+      } catch {
+        // Storage unavailable; ignore.
+      }
       await qc.invalidateQueries({ queryKey: ['me'] });
       navigate('/numbers', { replace: true });
     } catch (err) {
@@ -40,7 +57,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     <div className="auth-bg">
       <Center mih="100vh" p="md">
         <Paper w={400} p="xl" radius="lg" shadow="md" withBorder>
-          <form onSubmit={submit}>
+          <form method="post" autoComplete="on" onSubmit={submit}>
             <Stack>
               <Stack gap={6} align="center">
                 <Link to="/" aria-label="Home">
@@ -56,9 +73,30 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
                   {error}
                 </Alert>
               )}
-              {signup && <TextInput label="Company name" placeholder="Acme Ltd" value={company} onChange={(e) => setCompany(e.currentTarget.value)} />}
-              <TextInput label="Email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.currentTarget.value)} />
+              {signup && (
+                <TextInput
+                  id="company"
+                  name="organization"
+                  autoComplete="organization"
+                  label="Company name"
+                  placeholder="Acme Ltd"
+                  value={company}
+                  onChange={(e) => setCompany(e.currentTarget.value)}
+                />
+              )}
+              <TextInput
+                id="email"
+                name="email"
+                label="Email"
+                type="email"
+                required
+                autoComplete={signup ? 'email' : 'username'}
+                value={email}
+                onChange={(e) => setEmail(e.currentTarget.value)}
+              />
               <PasswordInput
+                id="password"
+                name="password"
                 label="Password"
                 required
                 autoComplete={signup ? 'new-password' : 'current-password'}
@@ -66,6 +104,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
                 value={password}
                 onChange={(e) => setPassword(e.currentTarget.value)}
               />
+              {!signup && (
+                <Checkbox
+                  label="Keep me signed in (30 days)"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.currentTarget.checked)}
+                />
+              )}
               <Button type="submit" loading={busy} fullWidth>
                 {signup ? 'Create account' : 'Sign in'}
               </Button>

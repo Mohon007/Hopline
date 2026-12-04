@@ -152,7 +152,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.setNotFoundHandler((req, reply) => {
     const path = req.url.split('?')[0];
     if (hasStatic && req.method === 'GET' && !path.startsWith('/api/') && !path.startsWith('/v1/')) {
-      return reply.header('cache-control', 'no-cache').sendFile('index.html');
+      return reply.header('cache-control', 'no-store, no-cache, must-revalidate').sendFile('index.html', { cacheControl: false });
     }
     return sendError(reply, new HttpError(404, 'not_found', 'Route not found'));
   });

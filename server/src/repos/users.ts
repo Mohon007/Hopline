@@ -233,6 +233,55 @@ ORDER BY u.created_at DESC`);
   }));
 }
 
+export async function getAdminUserById(pool: Pool, userId: string): Promise<AdminUserRow | null> {
+  const r = await pool
+    .request()
+    .input('id', sql.UniqueIdentifier, userId)
+    .query<{
+      id: string;
+      tenant_id: string;
+      tenant_name: string;
+      email: string;
+      role: string;
+      disabled_at: Date | null;
+      created_at: Date;
+      session_count: number;
+      connected_session_count: number;
+      api_key_count: number;
+      message_count: number;
+    }>(`
+SELECT
+  u.id,
+  u.tenant_id,
+  t.name AS tenant_name,
+  u.email,
+  u.role,
+  u.disabled_at,
+  u.created_at,
+  (SELECT COUNT(*) FROM dbo.wa_sessions s WHERE s.tenant_id = u.tenant_id AND s.deleted_at IS NULL) AS session_count,
+  (SELECT COUNT(*) FROM dbo.wa_sessions s WHERE s.tenant_id = u.tenant_id AND s.deleted_at IS NULL AND s.status = 'connected') AS connected_session_count,
+  (SELECT COUNT(*) FROM dbo.api_keys k WHERE k.tenant_id = u.tenant_id AND k.revoked_at IS NULL) AS api_key_count,
+  (SELECT COUNT(*) FROM dbo.messages m WHERE m.tenant_id = u.tenant_id) AS message_count
+FROM dbo.users u
+JOIN dbo.tenants t ON t.id = u.tenant_id
+WHERE u.id = @id`);
+  const row = r.recordset[0];
+  if (!row) return null;
+  return {
+    id: lowerId(row.id)!,
+    tenantId: lowerId(row.tenant_id)!,
+    tenantName: row.tenant_name,
+    email: row.email,
+    role: row.role === 'admin' ? 'admin' : 'user',
+    disabledAt: row.disabled_at,
+    createdAt: row.created_at,
+    sessionCount: row.session_count,
+    connectedSessionCount: row.connected_session_count,
+    apiKeyCount: row.api_key_count,
+    messageCount: row.message_count,
+  };
+}
+
 export async function updateAdminUser(
   pool: Pool,
   userId: string,

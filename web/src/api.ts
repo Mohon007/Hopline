@@ -124,4 +124,12 @@ export type AdminSessionRow = {
   createdAt: string;
 };
 
+export type AdminUserWorkspace = {
+  user: AdminUserRow;
+  sessions: WaSession[];
+  messages: Message[];
+  apiKeys: ApiKey[];
+  webhooks: Webhook[];
+};
+
 export const fmtDate = (v: string | null | undefined) => (v ? new Date(v).toLocaleString() : '—');

@@ -358,6 +358,26 @@ describe.skipIf(!pool)('API (SQL Server integration)', () => {
     // Admin can list sessions across all tenants
     const sessions = (await dash(admin, 'GET', '/api/admin/sessions')).json();
     expect(sessions.data.length).toBeGreaterThanOrEqual(2);
+
+    // Admin can inspect any user's full workspace and send a test message from their connected number
+    const allUsers = (await dash(admin, 'GET', '/api/admin/users')).json().data as { id: string; email: string }[];
+    const userA = allUsers.find((u) => u.email === A.email)!;
+    const wsRes = await dash(admin, 'GET', `/api/admin/users/${userA.id}/workspace`);
+    expect(wsRes.statusCode).toBe(200);
+    const ws = wsRes.json();
+    expect(ws.user.email).toBe(A.email);
+    expect(ws.sessions.length).toBeGreaterThanOrEqual(1);
+    expect(ws.apiKeys.length).toBeGreaterThanOrEqual(1);
+
+    const adminSend = await dash(admin, 'POST', `/api/admin/sessions/${A.sessionId}/test-message`, {
+      to: '+8801712345678',
+      text: 'Admin test send',
+    });
+    expect(adminSend.statusCode).toBe(202);
+    const adminMsgId = adminSend.json().id as string;
+    const adminPoll = await dash(admin, 'GET', `/api/admin/messages/${adminMsgId}`);
+    expect(adminPoll.statusCode).toBe(200);
+    expect(adminPoll.json().status).toBe('queued');
   });
 
   it('never writes API keys, passwords or message bodies to the logs', () => {
